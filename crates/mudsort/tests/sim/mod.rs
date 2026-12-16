@@ -4,8 +4,8 @@
 //! and an appraisal really arrives.
 //!
 //! Requests are taken in, `Started`, and stay in flight until the test lets
-//! the server answer ([`Sim::answer_move`], [`Sim::answer_appraisal`]), or
-//! [`Harness::run`] does it for every request.
+//! the server answer ([`Sim::answer_move`], [`Sim::refuse_move`],
+//! [`Sim::answer_appraisal`]), or [`Harness::run`] does it for every request.
 
 #![allow(dead_code)]
 
@@ -320,9 +320,19 @@ impl Sim {
         }
     }
 
-    /// The server answers the request in flight (`weenie_error` 0 for a
-    /// success) and the object's move event is returned.
-    pub fn answer_move(&mut self, weenie_error: u32) -> Option<Event> {
+    /// The server carries out the request in flight, and the object's move
+    /// event is returned.
+    pub fn answer_move(&mut self) -> Option<Event> {
+        self.end_move(false, 0)
+    }
+
+    /// The server refuses the request in flight: nothing moves. Its error
+    /// code is often 0.
+    pub fn refuse_move(&mut self, weenie_error: u32) -> Option<Event> {
+        self.end_move(true, weenie_error)
+    }
+
+    fn end_move(&mut self, refused: bool, weenie_error: u32) -> Option<Event> {
         let request = self.in_flight.take()?;
         let id = request.id();
         let kind = match request {
@@ -332,7 +342,7 @@ impl Sim {
             Req::PickUp { .. } => InventoryCommandKind::Pickup,
             _ => InventoryCommandKind::Unknown,
         };
-        if weenie_error == 0 {
+        if !refused {
             match request {
                 Req::Move {
                     container, slot, ..
@@ -365,6 +375,7 @@ impl Sim {
             kind,
             source_id: id,
             weenie_error,
+            refused,
         };
         Some(Event::ObjectChanged(ObjectChange {
             object_id: id,
@@ -397,14 +408,15 @@ impl Sim {
         self.awaiting = 0;
     }
 
-    /// The client hears of another item's move finishing (another plugin's,
-    /// or the player's) while nothing of ours is answered.
-    pub fn foreign_completion(&mut self, id: u32, weenie_error: u32) {
+    /// The client hears of another item's move being refused (another
+    /// plugin's, or the player's) while nothing of ours is answered.
+    pub fn foreign_refusal(&mut self, id: u32, weenie_error: u32) {
         self.completion = InventoryCompletion {
             revision: self.completion.revision + 1,
             kind: InventoryCommandKind::PutInContainer,
             source_id: id,
             weenie_error,
+            refused: true,
         };
     }
 
@@ -786,7 +798,7 @@ impl Harness {
             if let Some(event) = self.sim.answer_appraisal() {
                 self.send(event);
             }
-            if let Some(event) = self.sim.answer_move(0) {
+            if let Some(event) = self.sim.answer_move() {
                 self.send(event);
             }
             if !self.plugin.sorter().phase().is_running() {

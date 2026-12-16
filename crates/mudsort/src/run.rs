@@ -582,14 +582,17 @@ impl Sorter {
             let completion = &state.last_inventory_completion;
             let answer = if completion.revision != pending.since {
                 pending.since = completion.revision;
-                (completion.source_id == pending.id).then_some(completion.weenie_error)
+                (completion.source_id == pending.id)
+                    .then_some((completion.refused, completion.weenie_error))
             } else {
                 None
             };
             let pending = *pending;
             match answer {
-                Some(0) => self.step_done(pending.row),
-                Some(error) => self.fail(
+                Some((false, _)) => self.step_done(pending.row),
+                // The server gives most refusals no error code.
+                Some((true, 0)) => self.fail(pending.row, "the server refused it".to_owned()),
+                Some((true, error)) => self.fail(
                     pending.row,
                     format!("the server refused it (error {error:#X})"),
                 ),

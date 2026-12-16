@@ -12,7 +12,9 @@ use mudsort::window::{self, BINDINGS, GIVE_TO_PLAYER, Tab};
 use openac_plugin::calls;
 use openac_plugin::items::InventoryItem;
 use openac_plugin::ui::{TypedBindingKind, TypedValue};
-use openac_plugin::world::{ObjectChange, ObjectChangeKind, ObjectClass, SelectionChange};
+use openac_plugin::world::{
+    ObjectChange, ObjectChangeKind, ObjectClass, SelectionChange, selection_source,
+};
 use openac_plugin::{Event, Import, LogLevel};
 use sim::{CHEST, HORAN, Harness, ME, PACK1, PACK2, Sim};
 
@@ -616,6 +618,7 @@ fn a_preview_row_or_the_world_selection_fills_the_inspector() {
     h.send(Event::SelectionChanged(SelectionChange {
         previous: Some(A),
         selected: Some(B),
+        source: selection_source::MOUSE,
     }));
     h.settle();
     assert_eq!(h.text("InspectName"), "Gem B");
@@ -624,6 +627,7 @@ fn a_preview_row_or_the_world_selection_fills_the_inspector() {
     h.send(Event::SelectionChanged(SelectionChange {
         previous: Some(B),
         selected: Some(HORAN),
+        source: selection_source::MOUSE,
     }));
     h.settle();
     assert_eq!(h.text("InspectName"), "Gem B");

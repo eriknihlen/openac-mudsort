@@ -238,7 +238,7 @@ fn the_chest_closing_mid_run_stops_the_run_with_one_line() {
     until_a_move_is_in_flight(&mut h);
     // A goes in; then the player walks away and the chest closes before
     // the next put, which the client refuses.
-    let event = h.sim.answer_move(0).unwrap();
+    let event = h.sim.answer_move().unwrap();
     h.sim.close_chest();
     h.send(event);
     h.run(40);
@@ -300,7 +300,7 @@ fn a_move_the_server_refuses_fails_its_row() {
             break;
         }
     }
-    let event = h.sim.answer_move(0x0029).unwrap();
+    let event = h.sim.refuse_move(0x0029).unwrap();
     h.send(event);
     h.run(40);
     let rows = h.plugin.rows();
@@ -310,6 +310,51 @@ fn a_move_the_server_refuses_fails_its_row() {
         Some("the server refused it (error 0x29)")
     );
     assert_eq!(h.sim.contents(PACK1), vec!["Gem C", "Gem B"]);
+}
+
+#[test]
+fn a_move_the_server_refuses_without_a_code_fails_its_row() {
+    let mut h = ready();
+    h.ms("start");
+    until_a_move_is_in_flight(&mut h);
+    let event = h.sim.refuse_move(0).unwrap();
+    h.send(event);
+    h.run(40);
+    let rows = h.plugin.rows();
+    assert_eq!(rows[0].state, RowState::Failed);
+    assert_eq!(rows[0].note.as_deref(), Some("the server refused it"));
+    assert_eq!(rows[1].state, RowState::Moved);
+    assert_eq!(rows[2].state, RowState::Moved);
+    assert_eq!(h.sim.contents(PACK1), vec!["Gem C", "Gem B"]);
+    assert!(chat_has(
+        &h,
+        "[mudsort]: 1 item could not be moved: the server refused it"
+    ));
+}
+
+#[test]
+fn a_pick_up_the_server_refuses_without_a_code_is_not_placed() {
+    let mut h = Harness::logged_in(|sim| {
+        sim.open_chest();
+        sim.add_item(A, "Gem A", ObjectClass::Gem, CHEST, 30, true);
+    });
+    h.ms("set flags al-");
+    h.ms(&format!("set source {CHEST}"));
+    h.ms("set dest pack 1");
+    h.ms("start");
+    until_a_move_is_in_flight(&mut h);
+    let event = h.sim.refuse_move(0).unwrap();
+    h.send(event);
+    h.run(40);
+    assert_eq!(
+        h.sim.moves(),
+        vec![Req::PickUp {
+            id: A,
+            main_pack: true
+        }]
+    );
+    assert_eq!(h.plugin.rows()[0].state, RowState::Failed);
+    assert_eq!(h.sim.contents(CHEST), vec!["Gem A"]);
 }
 
 #[test]
@@ -330,7 +375,7 @@ fn stopping_mid_run_asks_nothing_more() {
     assert_eq!(h.plugin.sorter().phase(), Phase::Idle);
     for _ in 0..20 {
         h.tick();
-        if let Some(event) = h.sim.answer_move(0) {
+        if let Some(event) = h.sim.answer_move() {
             h.send(event);
         }
     }
@@ -588,7 +633,7 @@ fn a_move_left_over_from_a_stopped_run_is_not_taken_for_the_next_runs() {
         h.tick();
     }
     // The old move of A finishes; the new run then moves A itself.
-    let event = h.sim.answer_move(0).unwrap();
+    let event = h.sim.answer_move().unwrap();
     h.send(event);
     h.tick();
     h.tick();
@@ -606,11 +651,11 @@ fn another_items_completion_does_not_answer_the_move_in_flight() {
     let mut h = ready();
     h.ms("start");
     until_a_move_is_in_flight(&mut h);
-    h.sim.foreign_completion(0x8000_9999, 0x0029);
+    h.sim.foreign_refusal(0x8000_9999, 0x0029);
     h.tick();
     h.tick();
     assert_eq!(h.plugin.rows()[0].state, RowState::Moving);
-    let event = h.sim.answer_move(0).unwrap();
+    let event = h.sim.answer_move().unwrap();
     h.send(event);
     h.run(40);
     assert!(h.plugin.rows().iter().all(|r| r.state == RowState::Moved));
